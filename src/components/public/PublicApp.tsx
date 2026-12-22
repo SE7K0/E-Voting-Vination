@@ -13,6 +13,7 @@ import {
   Heart,
   Loader2,
   Lock,
+  Maximize2,
   Menu,
   Play,
   Receipt,
@@ -20,6 +21,7 @@ import {
   Search,
   ShieldAlert,
   Sparkles,
+  Square,
   Trophy,
   Tv,
   X,
@@ -70,11 +72,13 @@ export function PublicApp() {
   const [receiptResult, setReceiptResult] = useState<ReceiptData | null>(null);
   const [receiptError, setReceiptError] = useState<string | null>(null);
 
-  // Modals & Mobile Menu
+  // Modals, Inline Video Player & Mobile Menu
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [votingCandidate, setVotingCandidate] = useState<PublicCandidate | null>(null);
   const [lightboxState, setLightboxState] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
   const [videoState, setVideoState] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
+  const [playingCandidateId, setPlayingCandidateId] = useState<string | null>(null);
+  const [inlineVideoLoaded, setInlineVideoLoaded] = useState(false);
 
   // Client-side memory cache untuk perpindahan filter cepat tanpa tunggu berulang
   const publicCacheRef = useRef<Map<string, PublicDataResponse>>(new Map());
@@ -174,13 +178,20 @@ export function PublicApp() {
 
   const handleCategoryChange = (catId: string) => {
     setSelectedCategory(catId);
+    setPlayingCandidateId(null);
     setPage(1);
   };
 
   const handleSearchSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setAppliedSearch(searchInput.trim());
+    setPlayingCandidateId(null);
     setPage(1);
+  };
+
+  const handleStartInlineVideo = (candidateId: string) => {
+    setInlineVideoLoaded(false);
+    setPlayingCandidateId(candidateId);
   };
 
   const handleManualRefresh = async () => {
@@ -791,27 +802,130 @@ export function PublicApp() {
                 <>
                   <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
                     {data.candidates.map((cand) => {
-                      const imgSrc = normalizeImageUrl(cand.fotoUrl);
                       const parsedVideo = parseVideoSource(cand.videoUrl);
+                      const imgSrc = normalizeImageUrl(cand.fotoUrl) || parsedVideo?.thumbnailUrl || "";
                       const isPhotoCategory = cand.tipeMedia === "photo" || cand.tipeMedia === "both";
+                      const isVideoPrimary =
+                        Boolean(parsedVideo?.canPlayInline) &&
+                        (cand.tipeMedia === "video" || !cand.fotoUrl);
+                      const isPlayingInline = Boolean(
+                        parsedVideo?.canPlayInline && playingCandidateId === cand.id
+                      );
 
                       return (
                         <article
                           key={cand.id}
                           className="editorial-card editorial-card-hover flex flex-col overflow-hidden rounded-2xl"
                         >
-                          {/* Media Frame (Klik untuk Lightbox Zoom Penuh tanpa terpotong) */}
-                          <div className="group relative aspect-[4/3] w-full overflow-hidden bg-[#0E0C0A]">
-                            {imgSrc ? (
+                          {/* Media Frame: Inline Video Player (News Presenter / GDrive) ATAU Lightbox Zoom (Fotografi) */}
+                          <div
+                            className={`group relative w-full overflow-hidden bg-[#0E0C0A] ${
+                              isPlayingInline || isVideoPrimary ? "aspect-video" : "aspect-[4/3]"
+                            }`}
+                          >
+                            {isPlayingInline && parsedVideo ? (
+                              <div className="relative h-full w-full bg-black">
+                                {parsedVideo.directVideoUrl ? (
+                                  <video
+                                    src={parsedVideo.directVideoUrl}
+                                    controls
+                                    autoPlay
+                                    playsInline
+                                    className="h-full w-full"
+                                  />
+                                ) : parsedVideo.embedUrl ? (
+                                  <>
+                                    {!inlineVideoLoaded && (
+                                      <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#0B0A09] text-xs text-[#B3A899]">
+                                        <Loader2 className="h-5 w-5 animate-spin text-[#D4AF37]" />
+                                        <span>Memuat video {parsedVideo.label}...</span>
+                                      </div>
+                                    )}
+                                    <iframe
+                                      src={parsedVideo.embedUrl}
+                                      title={cand.judulKarya || cand.nama}
+                                      allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
+                                      allowFullScreen
+                                      referrerPolicy="no-referrer"
+                                      onLoad={() => setInlineVideoLoaded(true)}
+                                      className="h-full w-full border-0"
+                                    />
+                                  </>
+                                ) : null}
+
+                                {/* Floating Top-Right Mini Controls */}
+                                <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPlayingCandidateId(null);
+                                      setVideoState({
+                                        url: cand.videoUrl,
+                                        title: cand.judulKarya || cand.nama,
+                                        subtitle: `No. ${cand.nomorUrut} — ${cand.nama} (${parsedVideo.label})`,
+                                      });
+                                    }}
+                                    className="rounded-lg border border-[#D4AF37]/45 bg-[#0B0A09]/90 p-1.5 text-[#E8C96D] backdrop-blur-sm hover:bg-[#D4AF37] hover:text-[#0B0A09]"
+                                    title="Buka di layar besar"
+                                    aria-label="Buka video di layar besar"
+                                  >
+                                    <Maximize2 className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPlayingCandidateId(null)}
+                                    className="rounded-lg border border-[#B91C1C]/50 bg-[#0B0A09]/90 p-1.5 text-[#FCA5A5] backdrop-blur-sm hover:bg-[#B91C1C] hover:text-white"
+                                    title="Hentikan pemutar inline"
+                                    aria-label="Hentikan video"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            ) : isVideoPrimary && parsedVideo ? (
+                              /* News Presenter / Video Card Cover -> Klik Langsung Play Inline! */
                               <button
                                 type="button"
-                                onClick={() =>
+                                onClick={() => handleStartInlineVideo(cand.id)}
+                                className="relative block h-full w-full cursor-pointer text-left"
+                                title={`Klik untuk memutar video ${parsedVideo.label} langsung di kartu`}
+                              >
+                                {imgSrc ? (
+                                  <img
+                                    src={imgSrc}
+                                    alt={cand.judulKarya || cand.nama}
+                                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#1C1712] to-[#0B0A09]">
+                                    <Tv className="h-9 w-9 text-[#D4AF37]/45" />
+                                  </div>
+                                )}
+                                <div className="absolute inset-0 bg-gradient-to-t from-[#0B0A09]/90 via-[#0B0A09]/35 to-black/30" />
+
+                                {/* Center Play CTA */}
+                                <div className="absolute inset-0 flex items-center justify-center">
+                                  <span className="flex h-14 w-14 items-center justify-center rounded-full border border-[#E8C96D]/60 bg-[#B91C1C]/90 text-white shadow-2xl transition-transform duration-200 group-hover:scale-110 group-hover:bg-[#DC2626]">
+                                    <Play className="ml-0.5 h-6 w-6 fill-current" />
+                                  </span>
+                                </div>
+
+                                <span className="absolute right-3 bottom-3 inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/45 bg-[#0B0A09]/85 px-2.5 py-1.5 text-[11px] font-semibold text-[#E8C96D] backdrop-blur-sm group-hover:bg-[#D4AF37] group-hover:text-[#0B0A09]">
+                                  <Play className="h-3 w-3 fill-current" />
+                                  <span>Putar Langsung ({parsedVideo.label})</span>
+                                </span>
+                              </button>
+                            ) : imgSrc ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setPlayingCandidateId(null);
                                   setLightboxState({
                                     url: imgSrc,
                                     title: cand.judulKarya || cand.nama,
                                     subtitle: `No. ${cand.nomorUrut} — ${cand.nama} (${cand.kategoriNama})`,
-                                  })
-                                }
+                                  });
+                                }}
                                 className="block h-full w-full cursor-zoom-in text-left"
                                 title="Klik untuk melihat foto karya ukuran penuh tanpa terpotong"
                               >
@@ -829,19 +943,21 @@ export function PublicApp() {
                             ) : (
                               <div className="flex h-full w-full flex-col items-center justify-center gap-2 text-[#B3A899]">
                                 <Camera className="h-8 w-8 opacity-40" />
-                                <span className="text-xs">Belum ada foto</span>
+                                <span className="text-xs">Belum ada media</span>
                               </div>
                             )}
 
-                            {/* Top Badges */}
-                            <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
-                              <span className="font-mono-tabular rounded-lg border border-[#D4AF37]/50 bg-[#0B0A09]/85 px-2.5 py-1 text-xs font-bold text-[#E8C96D] backdrop-blur-sm">
-                                #{cand.nomorUrut}
-                              </span>
-                              <span className="rounded-lg border border-white/15 bg-[#0B0A09]/80 px-2.5 py-1 text-[11px] font-medium text-[#F7F3EB] backdrop-blur-sm">
-                                {cand.kategoriNama}
-                              </span>
-                            </div>
+                            {/* Top Badges (disembunyikan saat video sedang diputar agar kontrol player tidak tertutup) */}
+                            {!isPlayingInline && (
+                              <div className="pointer-events-none absolute top-3 left-3 flex flex-wrap items-center gap-2">
+                                <span className="font-mono-tabular rounded-lg border border-[#D4AF37]/50 bg-[#0B0A09]/85 px-2.5 py-1 text-xs font-bold text-[#E8C96D] backdrop-blur-sm">
+                                  #{cand.nomorUrut}
+                                </span>
+                                <span className="rounded-lg border border-white/15 bg-[#0B0A09]/80 px-2.5 py-1 text-[11px] font-medium text-[#F7F3EB] backdrop-blur-sm">
+                                  {cand.kategoriNama}
+                                </span>
+                              </div>
+                            )}
                           </div>
 
                           {/* Card Info */}
@@ -884,27 +1000,75 @@ export function PublicApp() {
 
                             {/* Action Buttons */}
                             <div className="mt-4 flex flex-col gap-2">
-                              {parsedVideo && (
+                              {parsedVideo && parsedVideo.canPlayInline ? (
+                                <div className="grid grid-cols-12 gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      isPlayingInline
+                                        ? setPlayingCandidateId(null)
+                                        : handleStartInlineVideo(cand.id)
+                                    }
+                                    className={`col-span-8 inline-flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-semibold ${
+                                      isPlayingInline
+                                        ? "border-[#D4AF37] bg-[#D4AF37] text-[#0B0A09]"
+                                        : "border-[#D4AF37]/40 bg-[#D4AF37]/10 text-[#E8C96D] hover:bg-[#D4AF37]/20"
+                                    }`}
+                                  >
+                                    {isPlayingInline ? (
+                                      <>
+                                        <Square className="h-3 w-3 fill-current" />
+                                        <span>Hentikan Video</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Play className="h-3.5 w-3.5 fill-current" />
+                                        <span>Putar Video</span>
+                                      </>
+                                    )}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setPlayingCandidateId(null);
+                                      setVideoState({
+                                        url: cand.videoUrl,
+                                        title: cand.judulKarya || cand.nama,
+                                        subtitle: `No. ${cand.nomorUrut} — ${cand.nama} (${parsedVideo.label})`,
+                                      });
+                                    }}
+                                    className="col-span-4 inline-flex items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2.5 py-2.5 text-xs font-medium text-[#F7F3EB] hover:border-[#D4AF37]/40 hover:bg-white/10"
+                                    title="Tonton video dalam tampilan layar besar"
+                                  >
+                                    <Maximize2 className="h-3.5 w-3.5 text-[#E8C96D]" />
+                                    <span>Besar</span>
+                                  </button>
+                                </div>
+                              ) : parsedVideo ? (
                                 <button
                                   type="button"
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setPlayingCandidateId(null);
                                     setVideoState({
                                       url: cand.videoUrl,
                                       title: cand.judulKarya || cand.nama,
                                       subtitle: `No. ${cand.nomorUrut} — ${cand.nama} (${parsedVideo.label})`,
-                                    })
-                                  }
+                                    });
+                                  }}
                                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#D4AF37]/40 bg-[#D4AF37]/10 px-4 py-2.5 text-xs font-semibold text-[#E8C96D] hover:bg-[#D4AF37]/20"
                                 >
                                   <Play className="h-3.5 w-3.5 fill-current" />
                                   <span>Tonton Video ({parsedVideo.label})</span>
                                 </button>
-                              )}
+                              ) : null}
 
                               <button
                                 type="button"
                                 disabled={!settings?.votingOpen}
-                                onClick={() => setVotingCandidate(cand)}
+                                onClick={() => {
+                                  setPlayingCandidateId(null);
+                                  setVotingCandidate(cand);
+                                }}
                                 className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#B91C1C] px-4 py-2.5 text-sm font-semibold text-white shadow-md hover:bg-[#DC2626] disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-[#B3A899]"
                               >
                                 <Heart className="h-4 w-4" />

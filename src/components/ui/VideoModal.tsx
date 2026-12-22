@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect } from "react";
-import { ExternalLink, PlayCircle, X } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { ExternalLink, Info, Loader2, PlayCircle, X } from "lucide-react";
 import { parseVideoSource } from "@/lib/format";
 
 interface VideoModalProps {
@@ -12,6 +12,12 @@ interface VideoModalProps {
 }
 
 export function VideoModal({ videoUrl, title, subtitle, onClose }: VideoModalProps) {
+  const [iframeLoaded, setIframeLoaded] = useState(false);
+
+  useEffect(() => {
+    setIframeLoaded(false);
+  }, [videoUrl]);
+
   useEffect(() => {
     if (!videoUrl) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -38,7 +44,7 @@ export function VideoModal({ videoUrl, title, subtitle, onClose }: VideoModalPro
       onClick={onClose}
     >
       <div
-        className="editorial-card flex w-full max-w-3xl flex-col overflow-hidden rounded-2xl"
+        className="editorial-card flex w-full max-w-4xl flex-col overflow-hidden rounded-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b border-[#D4AF37]/20 px-5 py-4">
@@ -65,14 +71,32 @@ export function VideoModal({ videoUrl, title, subtitle, onClose }: VideoModalPro
           </button>
         </div>
 
-        <div className="p-5">
-          {parsed.embedUrl ? (
+        <div className="p-4 sm:p-5">
+          {parsed.directVideoUrl ? (
             <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#D4AF37]/20 bg-black">
+              <video
+                src={parsed.directVideoUrl}
+                controls
+                autoPlay
+                playsInline
+                className="h-full w-full"
+              />
+            </div>
+          ) : parsed.embedUrl ? (
+            <div className="relative aspect-video w-full overflow-hidden rounded-xl border border-[#D4AF37]/25 bg-[#080706]">
+              {!iframeLoaded && (
+                <div className="pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 bg-[#0B0A09] text-xs text-[#B3A899]">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#D4AF37]" />
+                  <span>Memuat pemutar video {parsed.label}...</span>
+                </div>
+              )}
               <iframe
                 src={parsed.embedUrl}
                 title={title || "Video News Presenter"}
-                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                 allowFullScreen
+                referrerPolicy="no-referrer"
+                onLoad={() => setIframeLoaded(true)}
                 className="h-full w-full border-0"
               />
             </div>
@@ -99,15 +123,25 @@ export function VideoModal({ videoUrl, title, subtitle, onClose }: VideoModalPro
             </div>
           )}
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B3A899]">
-            <span className="break-all opacity-80">{parsed.originalUrl}</span>
+          {parsed.platform === "gdrive" && (
+            <div className="mt-3.5 flex items-start gap-2 rounded-xl border border-[#D4AF37]/20 bg-[#141210] px-3.5 py-2.5 text-[11px] leading-relaxed text-[#B3A899]">
+              <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+              <span>
+                Video diputar langsung dari Google Drive. Jika pemutar tidak tampil di perangkat Anda, gunakan tombol{" "}
+                <strong className="text-[#E8C96D]">Buka di Google Drive</strong> di kanan bawah.
+              </span>
+            </div>
+          )}
+
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#B3A899]">
+            <span className="max-w-full break-all opacity-75 sm:max-w-[70%]">{parsed.originalUrl}</span>
             <a
               href={parsed.originalUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-3 py-1.5 font-medium text-[#E8C96D] hover:bg-[#D4AF37]/20"
             >
-              <span>Buka Tautan Asli</span>
+              <span>{parsed.platform === "gdrive" ? "Buka di Google Drive" : "Buka Tautan Asli"}</span>
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>

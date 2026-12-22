@@ -3,8 +3,10 @@
 import React, { useRef, useState } from "react";
 import {
   Camera,
+  CheckCircle2,
   Edit3,
   ImagePlus,
+  Info,
   Loader2,
   Play,
   Plus,
@@ -13,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import type { AdminCandidate, CategoryItem, MediaType } from "@/lib/types";
-import { formatNumber, normalizeImageUrl } from "@/lib/format";
+import { formatNumber, normalizeImageUrl, parseVideoSource } from "@/lib/format";
 import { compressImageToDataUrl } from "@/lib/image-compress";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -22,6 +24,7 @@ interface CatalogTabProps {
   candidates: AdminCandidate[];
   onRefreshAfterMutation: () => Promise<void>;
   onPreviewImage: (url: string, title: string) => void;
+  onPreviewVideo: (url: string, title: string, subtitle?: string) => void;
 }
 
 export function CatalogTab({
@@ -29,6 +32,7 @@ export function CatalogTab({
   candidates,
   onRefreshAfterMutation,
   onPreviewImage,
+  onPreviewVideo,
 }: CatalogTabProps) {
   const { showToast, confirm } = useToast();
 
@@ -260,6 +264,7 @@ export function CatalogTab({
     filterCatId === "ALL"
       ? candidates
       : candidates.filter((c) => c.kategoriId === filterCatId);
+  const parsedCandVideo = parseVideoSource(candVideoUrl);
 
   return (
     <div className="space-y-8">
@@ -438,15 +443,20 @@ export function CatalogTab({
                         {formatNumber(cand.totalVotes)} suara sah
                       </span>
                       {cand.videoUrl && (
-                        <a
-                          href={cand.videoUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onPreviewVideo(
+                              cand.videoUrl,
+                              cand.judulKarya || cand.nama,
+                              `No. ${cand.nomorUrut} — ${cand.nama}`
+                            )
+                          }
                           className="inline-flex items-center gap-1 text-emerald-300 hover:underline"
                         >
                           <Play className="h-3 w-3" />
-                          <span>Link Video</span>
-                        </a>
+                          <span>Putar Video</span>
+                        </button>
                       )}
                     </div>
                   </div>
@@ -743,17 +753,68 @@ export function CatalogTab({
                 )}
               </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-medium text-[#F7F3EB]">
-                  Link Video News Presenter (YouTube / IG Reels / Google Drive — Opsional)
-                </label>
+              <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#141210] p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-[#F7F3EB]">
+                    Link Video News Presenter (Google Drive / YouTube / IG Reels)
+                  </label>
+                  {parsedCandVideo && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPreviewVideo(
+                          candVideoUrl,
+                          candJudul || candNama || "Tes Putar Video",
+                          `Pratinjau ${parsedCandVideo.label}`
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#D4AF37]/40 bg-[#D4AF37]/15 px-3 py-1 text-[11px] font-semibold text-[#E8C96D] hover:bg-[#D4AF37]/25"
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      <span>Tes Putar Video</span>
+                    </button>
+                  )}
+                </div>
+
                 <input
                   type="url"
                   value={candVideoUrl}
                   onChange={(e) => setCandVideoUrl(e.target.value)}
-                  placeholder="https://www.youtube.com/watch?v=... atau https://www.instagram.com/reel/..."
+                  placeholder="https://drive.google.com/file/d/.../view?usp=sharing atau link YouTube"
                   className="w-full rounded-xl border border-white/15 bg-[#0B0A09] px-3.5 py-2.5 text-sm text-[#F7F3EB] placeholder:text-[#B3A899]/50"
                 />
+
+                {parsedCandVideo && (
+                  <div className="space-y-2">
+                    <div
+                      className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ${
+                        parsedCandVideo.canPlayInline
+                          ? "border-emerald-500/35 bg-emerald-500/10 text-emerald-300"
+                          : "border-[#D4AF37]/30 bg-[#D4AF37]/10 text-[#E8C96D]"
+                      }`}
+                    >
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>
+                        {parsedCandVideo.canPlayInline
+                          ? `Link ${parsedCandVideo.label} terdeteksi — video siap diputar langsung (inline) di halaman web.`
+                          : `Link ${parsedCandVideo.label} terdeteksi — dibuka melalui tombol tautan resmi.`}
+                      </span>
+                    </div>
+
+                    {parsedCandVideo.platform === "gdrive" && (
+                      <div className="flex items-start gap-2 rounded-lg border border-[#D4AF37]/25 bg-[#0B0A09] px-3 py-2 text-[11px] leading-relaxed text-[#B3A899]">
+                        <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#D4AF37]" />
+                        <span>
+                          Pastikan izin file video di Google Drive disetel ke{" "}
+                          <strong className="text-[#F7F3EB]">
+                            Siapa saja yang memiliki link → Pelihat (Anyone with the link → Viewer)
+                          </strong>{" "}
+                          agar penonton bisa memutarnya langsung di web. Thumbnail video juga otomatis terisi jika foto kosong.
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
 
               <label className="flex cursor-pointer items-center gap-2 text-xs text-[#F7F3EB]">

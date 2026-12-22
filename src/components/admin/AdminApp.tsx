@@ -33,6 +33,7 @@ import type {
 import { formatNumber, formatRupiah } from "@/lib/format";
 import { useToast } from "@/components/ui/ToastProvider";
 import { LightboxModal } from "@/components/ui/LightboxModal";
+import { VideoModal } from "@/components/ui/VideoModal";
 import { LeaderboardTab } from "@/components/admin/LeaderboardTab";
 import { TransactionsTab } from "@/components/admin/TransactionsTab";
 import { CatalogTab } from "@/components/admin/CatalogTab";
@@ -55,6 +56,7 @@ export function AdminApp() {
   const [activeTab, setActiveTab] = useState<AdminTab>("transactions");
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [lightbox, setLightbox] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
+  const [videoPreview, setVideoPreview] = useState<{ url: string; title: string; subtitle?: string } | null>(null);
 
   // Overview Data (cached in state for 0ms tab switching)
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
@@ -715,6 +717,7 @@ export function AdminApp() {
                       await fetchOverview();
                     }}
                     onPreviewImage={(url, title) => setLightbox({ url, title })}
+                    onPreviewVideo={(url, title, subtitle) => setVideoPreview({ url, title, subtitle })}
                   />
                 )}
 
@@ -751,6 +754,13 @@ export function AdminApp() {
         title={lightbox?.title}
         subtitle={lightbox?.subtitle}
         onClose={() => setLightbox(null)}
+      />
+
+      <VideoModal
+        videoUrl={videoPreview?.url || null}
+        title={videoPreview?.title}
+        subtitle={videoPreview?.subtitle}
+        onClose={() => setVideoPreview(null)}
       />
     </div>
   );

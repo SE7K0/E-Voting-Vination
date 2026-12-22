@@ -11,31 +11,58 @@ export function formatNumber(value: number): string {
 }
 
 /**
- * Mengonversi tautan berbagi Google Drive (file/d/ID/view, open?id=ID, uc?id=ID)
- * menjadi tautan gambar langsung beresolusi tinggi agar tampil utuh di galeri & Lightbox Zoom.
+ * Mengekstrak ID file dari berbagai variasi tautan berbagi Google Drive:
+ * - drive.google.com/file/d/<ID>/view?usp=sharing
+ * - drive.google.com/file/u/0/d/<ID>/view
+ * - drive.google.com/file/d/<ID>/preview
+ * - drive.google.com/open?id=<ID>
+ * - drive.google.com/uc?id=<ID> atau uc?export=download&id=<ID>
+ * - drive.usercontent.google.com/download?id=<ID>
+ */
+export function extractGoogleDriveFileId(rawUrl?: string | null): string | null {
+  const url = String(rawUrl || "").trim();
+  if (!url) return null;
+
+  const pathMatch = url.match(/drive\.google\.com\/file\/(?:u\/\d+\/)?d\/([a-zA-Z0-9_-]{10,})/i);
+  if (pathMatch && pathMatch[1]) {
+    return pathMatch[1];
+  }
+
+  const queryMatch = url.match(
+    /(?:drive\.google\.com\/(?:open|uc|thumbnail)|drive\.usercontent\.google\.com\/download)\?[^#]*\bid=([a-zA-Z0-9_-]{10,})/i
+  );
+  if (queryMatch && queryMatch[1]) {
+    return queryMatch[1];
+  }
+
+  return null;
+}
+
+/**
+ * Mengonversi tautan berbagi Google Drive menjadi tautan gambar langsung beresolusi tinggi
+ * agar tampil utuh di galeri & Lightbox Zoom.
  */
 export function normalizeImageUrl(rawUrl?: string | null): string {
   const url = String(rawUrl || "").trim();
   if (!url) return "";
 
-  const fileMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (fileMatch && fileMatch[1]) {
-    return `https://lh3.googleusercontent.com/d/${fileMatch[1]}=w1600`;
-  }
-
-  const queryMatch = url.match(/drive\.google\.com\/(?:open|uc|thumbnail)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i);
-  if (queryMatch && queryMatch[1]) {
-    return `https://lh3.googleusercontent.com/d/${queryMatch[1]}=w1600`;
+  const driveId = extractGoogleDriveFileId(url);
+  if (driveId) {
+    return `https://lh3.googleusercontent.com/d/${driveId}=w1600`;
   }
 
   return url;
 }
 
 export interface ParsedVideo {
-  platform: "youtube" | "instagram" | "gdrive" | "external";
+  platform: "youtube" | "instagram" | "gdrive" | "direct" | "external";
   label: string;
   originalUrl: string;
   embedUrl: string | null;
+  directVideoUrl: string | null;
+  thumbnailUrl: string | null;
+  fileId: string | null;
+  canPlayInline: boolean;
 }
 
 export function parseVideoSource(rawUrl?: string | null): ParsedVideo | null {
@@ -52,6 +79,10 @@ export function parseVideoSource(rawUrl?: string | null): ParsedVideo | null {
       label: "YouTube",
       originalUrl: url,
       embedUrl: `https://www.youtube.com/embed/${ytMatch[1]}?autoplay=1&rel=0`,
+      directVideoUrl: null,
+      thumbnailUrl: `https://img.youtube.com/vi/${ytMatch[1]}/hqdefault.jpg`,
+      fileId: ytMatch[1],
+      canPlayInline: true,
     };
   }
 
@@ -62,17 +93,39 @@ export function parseVideoSource(rawUrl?: string | null): ParsedVideo | null {
       label: "Instagram Reels",
       originalUrl: url,
       embedUrl: null,
+      directVideoUrl: null,
+      thumbnailUrl: null,
+      fileId: null,
+      canPlayInline: false,
     };
   }
 
-  // Google Drive Video
-  const driveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i);
-  if (driveMatch && driveMatch[1]) {
+  // Google Drive Video (seluruh format share link)
+  const driveId = extractGoogleDriveFileId(url);
+  if (driveId) {
     return {
       platform: "gdrive",
       label: "Google Drive",
       originalUrl: url,
-      embedUrl: `https://drive.google.com/file/d/${driveMatch[1]}/preview`,
+      embedUrl: `https://drive.google.com/file/d/${driveId}/preview`,
+      directVideoUrl: null,
+      thumbnailUrl: `https://lh3.googleusercontent.com/d/${driveId}=w1200`,
+      fileId: driveId,
+      canPlayInline: true,
+    };
+  }
+
+  // Tautan file video langsung (.mp4 / .webm / .ogg)
+  if (/\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
+    return {
+      platform: "direct",
+      label: "Video Langsung",
+      originalUrl: url,
+      embedUrl: null,
+      directVideoUrl: url,
+      thumbnailUrl: null,
+      fileId: null,
+      canPlayInline: true,
     };
   }
 
@@ -81,6 +134,10 @@ export function parseVideoSource(rawUrl?: string | null): ParsedVideo | null {
     label: "Video Karya",
     originalUrl: url,
     embedUrl: null,
+    directVideoUrl: null,
+    thumbnailUrl: null,
+    fileId: null,
+    canPlayInline: false,
   };
 }
 
